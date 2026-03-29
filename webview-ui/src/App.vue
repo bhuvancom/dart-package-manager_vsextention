@@ -34,7 +34,7 @@
       :secondaryLabel="confirmation.secondaryLabel"
       @confirm="
         () => {
-          confirmation.value.onConfirm();
+          confirmation.onConfirm();
           closeConfirmation();
         }
       "
@@ -96,10 +96,68 @@ const getVscodeApi = () => (window as any).vscode;
 
 const handleWebviewMessage = (event: MessageEvent) => {
   const message = event.data;
-  if (message?.command === "searchResults") {
-    searchResults.value = normalizeSearchResults(message.data || []);
-    isLoading.value = false;
-    hasSearched.value = true;
+  if (!message) return;
+
+  switch (message.command) {
+    case 'loading':
+    case 'loading_bg':
+      isLoading.value = true;
+      loadingMessage.value = 'Preparing environment...';
+      break;
+
+    case 'packages':
+      isLoading.value = false;
+      const parsedPackages: Record<string, any> = {};
+      (message.data || []).forEach((pkg: any) => {
+        parsedPackages[pkg.name] = {
+          current: pkg.currentVersion || '-',
+          latest: pkg.latestVersion || '-',
+          size: pkg.size || '-',
+          outdated: pkg.canUpdate || false,
+          ignored: false,
+          hasVulnerability: pkg.hasVulnerability || false,
+          canUpdate: pkg.canUpdate || false,
+          kind: pkg.kind || 'direct'
+        };
+      });
+
+      const parsedIgnored: Record<string, any> = {};
+      (message.ignored || []).forEach((pkg: any) => {
+        parsedIgnored[pkg.name] = {
+          current: pkg.currentVersion || '-',
+          latest: pkg.latestVersion || '-',
+          size: pkg.size || '-',
+          outdated: pkg.canUpdate || false,
+          ignored: true,
+          hasVulnerability: pkg.hasVulnerability || false,
+          canUpdate: pkg.canUpdate || false,
+          kind: pkg.kind || 'direct'
+        };
+      });
+
+      updateData({
+        packages: parsedPackages,
+        ignoredPackages: parsedIgnored,
+        ignoredNames: message.ignoredNames || [],
+        environment: message.env || { dart: 'Unknown', flutter: 'Unknown' }
+      });
+      break;
+
+    case 'error':
+      isLoading.value = false;
+      openConfirmation({
+        title: 'Error',
+        message: message.message || 'An unknown error occurred.',
+        primaryLabel: 'OK',
+        onConfirm: () => {}
+      });
+      break;
+
+    case 'searchResults':
+      searchResults.value = normalizeSearchResults(message.data || []);
+      isLoading.value = false;
+      hasSearched.value = true;
+      break;
   }
 };
 
@@ -228,16 +286,20 @@ const demoIgnoredPackages = {
 onMounted(() => {
   isVsCodeWebview.value = !!getVscodeApi()?.postMessage;
   window.addEventListener("message", handleWebviewMessage);
-
-  updateData({
-    packages: demoPackages,
-    ignoredPackages: demoIgnoredPackages,
-    ignoredNames: ["unused_package"],
-    environment: {
-      dart: "3.3.0",
-      flutter: "3.13.0",
-    },
-  });
+if (isVsCodeWebview.value) {
+    console.log('should show real');
+  } else {
+    console.log('should show demo');
+    updateData({
+      packages: demoPackages,
+      ignoredPackages: demoIgnoredPackages,
+      ignoredNames: ["unused_package"],
+      environment: {
+        dart: "3.3.0",
+        flutter: "3.13.0",
+      },
+    });
+  }
 });
 
 onUnmounted(() => {

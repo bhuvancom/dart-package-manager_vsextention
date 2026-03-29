@@ -4,15 +4,12 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
     plugins: [vue()],
     build: {
-        lib: {
-            entry: 'src/main.ts',
-            name: 'DartPackageManagerWebview',
-            fileName: 'webview',
-            formats: ['iife']
-        },
         rollupOptions: {
+            input: 'src/main.ts',
             output: {
-                inlineDynamicImports: true
+                entryFileNames: 'webview.iife.js',
+                assetFileNames: 'style.css',
+                format: 'iife'
             }
         },
         cssCodeSplit: false,

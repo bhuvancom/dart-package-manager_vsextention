@@ -3,7 +3,6 @@ import * as cp from "child_process";
 import axios from "axios";
 import * as fs from "fs";
 import * as path from "path";
-import { getWebviewContent } from "./webviewContents";
 
 let outputChannel: vscode.OutputChannel | undefined;
 const CACHE_KEY = "dpm_package_cache";
@@ -119,7 +118,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
       const projectName =
         vscode.workspace.workspaceFolders?.[0]?.name || "Dart Package Manager";
-      panel.webview.html = getWebviewContent(projectName);
+      panel.webview.html = getWebviewContent(panel.webview, context.extensionUri);
       fetchPackages(context, panel);
       const folders: readonly vscode.WorkspaceFolder[] | undefined =
         vscode.workspace.workspaceFolders;
@@ -199,7 +198,7 @@ export function activate(context: vscode.ExtensionContext): void {
                   throw new Error("Search query is missing.");
                 }
                 const results = await searchPubPackages(message.query);
-                panel.webview.postMessage({
+                safePostMessage(panel.webview, {
                   command: "searchResults",
                   data: results,
                 });
@@ -276,7 +275,7 @@ export function activate(context: vscode.ExtensionContext): void {
           } catch (err: unknown) {
             const message = err instanceof Error ? err.message : String(err);
             vscode.window.showErrorMessage(`DPM Error: ${message}`);
-            panel.webview.postMessage({
+            safePostMessage(panel.webview, {
               command: "error",
               message,
             });
@@ -291,37 +290,117 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(disposable);
 }
 
+function getWebviewContent(webview: vscode.Webview, extensionUri: vscode.Uri): string {
+  const stylesUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, "webview-ui", "dist", "style.css")
+  );
+  const scriptUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, "webview-ui", "dist", "webview.iife.js")
+  );
+  const nonce = getNonce();
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource} data:; img-src ${webview.cspSource} https: data:; script-src 'nonce-${nonce}' ${webview.cspSource} 'unsafe-eval';">
+  <link href="${stylesUri}" rel="stylesheet" />
+  <title>Dart Package Manager Webview</title>
+</head>
+<body>
+  <div id="app"></div>
+  <script nonce="${nonce}">
+    window.vscode = acquireVsCodeApi();
+  </script>
+  <script nonce="${nonce}" src="${scriptUri}"></script>
+</body>
+</html>`;
+}
+
+function getNonce() {
+  let text = '';
+  const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  for (let i = 0; i < 32; i++) {
+    text += possible.charAt(Math.floor(Math.random() * possible.length));
+  }
+  return text;
+}
+
 function sideBarHtml(logo: vscode.Uri, version: string): string {
   return `<!DOCTYPE html>
-            <html lang="en">
-            <head>
-                <style>
-                    body { font-family: sans-serif; padding: 20px; display: flex; flex-direction: column; gap: 16px; align-items: center; text-align: center; color: var(--vscode-foreground); }
-                    .logo { width: 64px; height: 64px; border-radius: 12px; margin-bottom: 8px; }
-                    .btn { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; width: 100%; font-weight: 600; }
-                    .btn:hover { background: var(--vscode-button-hoverBackground); }
-                    .footer { font-size: 10px; opacity: 0.5; margin-top: 24px; }
-                </style>
-            </head>
-            <body class="center">
-                <img src="${logo}" class="logo">
-                <div style="font-weight:700;">Dart Package Manager</div>
-                <div style="font-size:11px; opacity:0.7;">Visual dependency management for Dart & Flutter.</div>
-                <button class="btn" onclick="openManager()">Open Dashboard</button>
-                <div style="display:grid; gap:8px; width:100%;">
-                  <span>QUICK LINKS</span>
-                  <button class="btn" onclick="openDocs()">📖 Open Documentation</button>
-                  <button class="btn" onclick="reportIssue()">🐛 Report Issue</button>
-                </div>
-                <div class="footer">v${version} | Proudly Open Source</div>
-                <script>
-                    const vscode = acquireVsCodeApi();
-                    function openManager() { vscode.postMessage({ command: 'open' }); }
-                    function openDocs() { vscode.postMessage({ command: 'openDocs' }); }
-                    function reportIssue() { vscode.postMessage({ command: 'reportIssue' }); }
-                </script>
-            </body>
-            </html>`;
+<html lang="en">
+<head>
+    <style>
+        :root {
+            --bg-primary: #1e1e1e;
+            --bg-secondary: #252526;
+            --bg-hover: #37373d;
+            --text: #cccccc;
+            --text-muted: #999999;
+            --text-accent: #ffffff;
+            --border: #3e3e42;
+            --accent: #007acc;
+        }
+        body { 
+            font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; 
+            padding: 20px; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 16px; 
+            align-items: center; 
+            text-align: center; 
+            color: var(--text); 
+            background: transparent;
+        }
+        .logo { width: 64px; height: 64px; border-radius: 12px; margin-bottom: 8px; }
+        .btn { 
+            background: var(--bg-secondary); 
+            color: var(--text); 
+            border: 1px solid var(--border); 
+            padding: 8px 16px; 
+            border-radius: 4px; 
+            cursor: pointer; 
+            width: 100%; 
+            font-size: 14px;
+            transition: all 0.2s ease;
+        }
+        .btn:hover { 
+            background: var(--bg-hover);
+            border-color: var(--accent);
+        }
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+        }
+        .btn-primary:hover {
+            background: #005a9e;
+        }
+        .footer { font-size: 10px; color: var(--text-muted); margin-top: 24px; }
+        .title { font-weight: 700; font-size: 16px; color: var(--text-accent); }
+        .subtitle { font-size: 12px; color: var(--text-muted); }
+    </style>
+</head>
+<body>
+    <img src="${logo}" class="logo">
+    <div class="title">Dart Package Manager</div>
+    <div class="subtitle">Visual dependency management for Dart & Flutter.</div>
+    <button class="btn btn-primary" onclick="openManager()">Open Dashboard</button>
+    <div style="display:grid; gap:8px; width:100%; margin-top: 10px;">
+        <span style="font-size: 11px; color: var(--text-muted); letter-spacing: 0.06em; text-transform: uppercase;">Quick Links</span>
+        <button class="btn" onclick="openDocs()">📖 Open Documentation</button>
+        <button class="btn" onclick="reportIssue()">🐛 Report Issue</button>
+    </div>
+    <div class="footer">v${version} | Proudly Open Source</div>
+    <script>
+        const vscode = acquireVsCodeApi();
+        function openManager() { vscode.postMessage({ command: 'open' }); }
+        function openDocs() { vscode.postMessage({ command: 'openDocs' }); }
+        function reportIssue() { vscode.postMessage({ command: 'reportIssue' }); }
+    </script>
+</body>
+</html>`;
 }
 
 /**
@@ -344,7 +423,7 @@ async function fetchPackages(
       ? await getEnvironmentInfo(workspaceFolder.uri.fsPath)
       : { dart: "Unknown", flutter: "Unavailable" };
 
-    panel.webview.postMessage({
+    safePostMessage(panel.webview, {
       command: "packages",
       data: cachedData,
       ignored: [],
@@ -352,17 +431,21 @@ async function fetchPackages(
       env,
       isCached: true,
     });
+    return;
   }
 
   if (!isManualRefresh) {
-    panel.webview.postMessage({ command: "loading_bg" });
+    safePostMessage(panel.webview, { command: "loading_bg" });
   } else {
-    panel.webview.postMessage({ command: "loading" });
+    console.log("clearing cache as refreshing");
+    await extensionContext.workspaceState.update(CACHE_KEY, []);
+    await extensionContext.workspaceState.update(IGNORE_KEY, []);
+    safePostMessage(panel.webview, { command: "loading" });
   }
 
   const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
   if (!workspaceFolder) {
-    panel.webview.postMessage({
+    safePostMessage(panel.webview, {
       command: "error",
       message: "No workspace folder is open.",
     });
@@ -426,7 +509,7 @@ async function fetchPackages(
     );
 
     await extensionContext.workspaceState.update(CACHE_KEY, visiblePackages);
-    panel.webview.postMessage({
+    safePostMessage(panel.webview, {
       command: "packages",
       data: visiblePackages,
       ignored: ignoredPackages,
@@ -437,7 +520,7 @@ async function fetchPackages(
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     debugLog(`Fetch failed: ${message}`);
-    panel.webview.postMessage({
+    safePostMessage(panel.webview, {
       command: "error",
       message: `Sync Failed: ${message}`,
     });
@@ -527,8 +610,7 @@ async function getPackageExtraInfo(
           bytes = Number(length ?? 0);
         } catch (headError: unknown) {
           debugLog(
-            `Package archive head lookup failed for ${pkgName}: ${
-              headError instanceof Error ? headError.message : String(headError)
+            `Package archive head lookup failed for ${pkgName}: ${headError instanceof Error ? headError.message : String(headError)
             }`,
           );
         }
@@ -684,8 +766,7 @@ async function getToolCommand(cwd: string): Promise<string> {
     return "flutter";
   } catch (error: unknown) {
     debugLog(
-      `Flutter not available, using dart: ${
-        error instanceof Error ? error.message : String(error)
+      `Flutter not available, using dart: ${error instanceof Error ? error.message : String(error)
       }`,
     );
     return "dart";
@@ -783,7 +864,7 @@ async function analyzeUnusedDependencies(
 ): Promise<void> {
   const workspaceFolder = folders?.[0];
   if (!workspaceFolder) {
-    panel.webview.postMessage({
+    safePostMessage(panel.webview, {
       command: "error",
       message: "No workspace folder is open.",
     });
@@ -799,7 +880,7 @@ async function analyzeUnusedDependencies(
     const parsed = JSON.parse(stdout) as PubDepsJson;
     const packageNames = parsed.packages?.map((pkg) => pkg.name) ?? [];
 
-    panel.webview.postMessage({
+    safePostMessage(panel.webview, {
       command: "unusedDependencies",
       data: {
         total: packageNames.length,
@@ -808,11 +889,19 @@ async function analyzeUnusedDependencies(
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    panel.webview.postMessage({
+    safePostMessage(panel.webview, {
       command: "error",
       message: `Dependency analysis failed: ${message}`,
     });
   }
 }
 
-export function deactivate(): void {}
+export function deactivate(): void { }
+
+function safePostMessage(webview: vscode.Webview, message: any) {
+  try {
+    webview.postMessage(message);
+  } catch (error) {
+    // Ignore disposed Webview error
+  }
+}

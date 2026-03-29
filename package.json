@@ -5,12 +5,27 @@
   "publisher": "bhuvancom",
   "version": "0.0.1",
   "engines": {
-    "vscode": "^1.110.0"
+    "vscode": "^1.107.0"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/bhuvancom/dart-package-manager_vs.git"
   },
+  "bugs": {
+    "url": "https://github.com/luisssc/npm-visual-manager/issues"
+  },
+  "homepage": "https://github.com/luisssc/npm-visual-manager#readme",
+  "keywords": [
+    "dart",
+    "flutter",
+    "dependencies",
+    "packages",
+    "manager",
+    "update",
+    "audit",
+    "security",
+    "semver"
+  ],
   "categories": [
     "Other"
   ],
@@ -45,6 +60,20 @@
         }
       ]
     },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "dartPackageManager.openVisualManager"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "dartPackageManager.openVisualManager",
+          "when": "resourceFilename == pubspec.yaml || resourceFilename == pubspec.yml",
+          "group": "navigation"
+        }
+      ]
+    },
     "configuration": {
       "title": "Dart Package Manager",
       "properties": {
@@ -57,17 +86,26 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
+    "vscode:prepublish": "npm run compile && npm run build:webview",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
+    "build:webview": "cd webview-ui && npm run build",
+    "build:webview:dev": "cd webview-ui && npm run build:dev",
+    "install:all": "npm install && cd webview-ui && npm install",
+    "dev": "npm run build:webview:dev && npm run compile",
+    "lint": "eslint src --ext ts",
+    "lint:fix": "eslint src --ext ts --fix",
+    "format": "prettier --write \"src/**/*.ts\" \"types/**/*.d.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"types/**/*.d.ts\"",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "pretest": "npm run compile && npm run lint",
-    "lint": "eslint src",
     "test": "vscode-test"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
     "@types/node": "22.x",
-    "@types/vscode": "^1.110.0",
+    "@types/vscode": "^1.107.0",
     "@vscode/test-cli": "^0.0.12",
     "@vscode/test-electron": "^2.5.2",
     "eslint": "^9.39.3",
